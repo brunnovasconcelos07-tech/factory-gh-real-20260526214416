@@ -1,0 +1,110 @@
+{
+  "generatedAt": "2026-05-27T00:44:16.372Z",
+  "config": {
+    "appName": "Factory GH Real Test",
+    "slug": "factory-gh-real-20260526214416",
+    "description": "Teste real",
+    "brand": {
+      "primaryColor": "#111827",
+      "secondaryColor": "#22c55e",
+      "logoUrl": ""
+    },
+    "modules": [
+      "auth",
+      "students",
+      "plans",
+      "payments"
+    ],
+    "auth": {
+      "roles": [
+        "owner",
+        "admin",
+        "coach",
+        "student"
+      ],
+      "jwtExpiresIn": "8h"
+    },
+    "database": {
+      "provider": "postgresql",
+      "databaseName": "factory_gh_real_test"
+    },
+    "github": {
+      "enabled": true,
+      "visibility": "public"
+    }
+  },
+  "modules": [
+    {
+      "id": "auth",
+      "name": "Autenticacao e permissoes",
+      "dependsOn": [],
+      "areas": [
+        "backend",
+        "admin",
+        "mobile",
+        "database"
+      ],
+      "permissions": [
+        "auth.login",
+        "auth.manage"
+      ]
+    },
+    {
+      "id": "plans",
+      "name": "Planos",
+      "dependsOn": [
+        "auth"
+      ],
+      "areas": [
+        "backend",
+        "admin",
+        "mobile",
+        "database"
+      ],
+      "permissions": [
+        "plans.read",
+        "plans.write"
+      ]
+    },
+    {
+      "id": "students",
+      "name": "Alunos",
+      "dependsOn": [
+        "auth",
+        "plans"
+      ],
+      "areas": [
+        "backend",
+        "admin",
+        "mobile",
+        "database"
+      ],
+      "permissions": [
+        "students.read",
+        "students.write"
+      ]
+    },
+    {
+      "id": "payments",
+      "name": "Pagamentos",
+      "dependsOn": [
+        "auth",
+        "students",
+        "plans"
+      ],
+      "areas": [
+        "backend",
+        "admin",
+        "mobile",
+        "database"
+      ],
+      "permissions": [
+        "payments.read",
+        "payments.write"
+      ],
+      "env": [
+        "PAYMENT_PROVIDER"
+      ]
+    }
+  ]
+}

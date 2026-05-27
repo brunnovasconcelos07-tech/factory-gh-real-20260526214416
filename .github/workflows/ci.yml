@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: factory_gh_real_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d factory_gh_real_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_NAME: "Factory GH Real Test"
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/factory_gh_real_test
+      JWT_SECRET: ci-secret-change-me
+      JWT_EXPIRES_IN: 8h
+      JWT_ISSUER: factory-gh-real-20260526214416-backend
+      JWT_AUDIENCE: factory-gh-real-20260526214416-clients
+      TRUSTED_HOSTS: 127.0.0.1,localhost
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      TRUST_PROXY_HEADERS: false
+      IP_ALLOWLIST:
+      IP_DENYLIST:
+      FACTORY_MANIFEST_ENABLED: false
+      ENABLE_DOCS_IN_PRODUCTION: false
+      RATE_LIMIT_ENABLED: true
+      RATE_LIMIT_REQUESTS: 120
+      RATE_LIMIT_WINDOW_SECONDS: 60
+      RATE_LIMIT_EXEMPT_PATHS: /health
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_WINDOW_SECONDS: 300
+      LOGIN_LOCKOUT_SECONDS: 900
+      REQUIRE_MFA_FOR_PRIVILEGED: true
+      PRIVILEGED_MFA_TOTP_SECRET: JBSWY3DPEHPK3PXP
+      MFA_TOTP_STEP_SECONDS: 30
+      MFA_TOTP_WINDOW: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m py_compile backend/app/main.py
+      - run: cd backend && python -m alembic upgrade head
+      - run: cd backend && python -m app.seed
+      - run: cd backend && nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 > uvicorn.log 2>&1 &
+      - run: |
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:8012/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "backend failed to start"
+          exit 1
+      - run: cd backend && python -m app.integration_smoke --base-url http://127.0.0.1:8012 --mfa-secret ${PRIVILEGED_MFA_TOTP_SECRET}
+      - run: cd backend && python -m app.security_smoke --base-url http://127.0.0.1:8012 --mfa-secret ${PRIVILEGED_MFA_TOTP_SECRET}
+
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+          cache-dependency-path: admin/pnpm-lock.yaml
+      - run: cd admin && pnpm install && pnpm build
+
+  admin-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: factory_gh_real_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d factory_gh_real_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_NAME: "Factory GH Real Test"
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/factory_gh_real_test
+      JWT_SECRET: ci-secret-change-me
+      JWT_EXPIRES_IN: 8h
+      JWT_ISSUER: factory-gh-real-20260526214416-backend
+      JWT_AUDIENCE: factory-gh-real-20260526214416-clients
+      TRUSTED_HOSTS: 127.0.0.1,localhost
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:4173,http://localhost:4173
+      TRUST_PROXY_HEADERS: false
+      IP_ALLOWLIST:
+      IP_DENYLIST:
+      FACTORY_MANIFEST_ENABLED: false
+      ENABLE_DOCS_IN_PRODUCTION: false
+      RATE_LIMIT_ENABLED: true
+      RATE_LIMIT_REQUESTS: 120
+      RATE_LIMIT_WINDOW_SECONDS: 60
+      RATE_LIMIT_EXEMPT_PATHS: /health
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_WINDOW_SECONDS: 300
+      LOGIN_LOCKOUT_SECONDS: 900
+      REQUIRE_MFA_FOR_PRIVILEGED: true
+      PRIVILEGED_MFA_TOTP_SECRET: JBSWY3DPEHPK3PXP
+      MFA_TOTP_STEP_SECONDS: 30
+      MFA_TOTP_WINDOW: 1
+      E2E_API_URL: http://127.0.0.1:8012
+      E2E_BASE_URL: http://127.0.0.1:4173
+      E2E_ADMIN_EMAIL: admin@powergym.com
+      E2E_ADMIN_PASSWORD: Admin#2026!
+      E2E_MFA_SECRET: JBSWY3DPEHPK3PXP
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: cd backend && python -m alembic upgrade head
+      - run: cd backend && python -m app.seed
+      - run: cd backend && nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 > uvicorn.log 2>&1 &
+      - run: |
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:8012/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "backend failed to start"
+          exit 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+          cache-dependency-path: admin/pnpm-lock.yaml
+      - run: cd admin && pnpm install
+      - run: cd admin && pnpm exec playwright install --with-deps chromium
+      - run: cd admin && pnpm build
+      - run: cd admin && nohup pnpm preview --host 127.0.0.1 --port 4173 > preview.log 2>&1 &
+      - run: |
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:4173 >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "admin preview failed to start"
+          exit 1
+      - run: cd admin && pnpm test:e2e
